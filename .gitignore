@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+*.tmp
+
+# Local content (content.json, backups, uploaded logos/resume). Lives on the VPS in DATA_DIR.
+api/data/
+
+# Personal Claude Code settings
+.claude/settings.local.json

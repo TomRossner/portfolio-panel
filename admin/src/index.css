@@ -1,0 +1,47 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Titillium Web', ui-sans-serif, system-ui, sans-serif;
+  --color-accent: #6d5dfc;
+  --color-accent-hover: #5a49f0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-zinc-950 text-zinc-100 antialiased;
+}
+
+@utility btn {
+  @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-accent text-white hover:bg-accent-hover;
+}
+@utility btn-ghost {
+  @apply btn text-zinc-300 hover:bg-zinc-800 hover:text-white;
+}
+@utility btn-danger {
+  @apply btn bg-red-600/90 text-white hover:bg-red-600;
+}
+@utility input {
+  @apply w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none;
+}
+@utility label {
+  @apply mb-1.5 block text-xs font-semibold tracking-wide text-zinc-400 uppercase;
+}
+@utility card {
+  @apply rounded-xl border border-zinc-800 bg-zinc-900/60;
+}
+
+/* react-pdf page canvases */
+.react-pdf__Page {
+  margin: 0 auto 1.5rem;
+  overflow: hidden;
+  border-radius: 0.375rem;
+  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.5);
+}
