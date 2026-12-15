@@ -22,6 +22,14 @@ export function publicRouter(store: ContentStore): Router {
       description: p.description,
       repoLink: p.repoLink,
       webPage: p.webPage,
+      // Project page details ('' = not set, omitted)
+      overview: p.overview ? p.overview.split('\n\n') : [],
+      platform: p.platform || undefined,
+      type: p.type || undefined,
+      highlights: p.highlights,
+      features: p.features,
+      cover: p.cover || undefined,
+      video: p.video || undefined,
       technologies: p.technologyIds
         .map((id) => techs.get(id))
         .filter((t) => t !== undefined)

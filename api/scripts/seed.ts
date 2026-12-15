@@ -11,7 +11,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
 import { randomUUID } from 'node:crypto';
-import { ContentStore, type Content, type Project, type Technology } from '../src/store.js';
+import { ContentStore, EMPTY_DETAILS, projectSlug, type Content, type Project, type Technology } from '../src/store.js';
+import { DEFAULT_PROJECT_DETAILS } from '../src/default-project-details.js';
 import { saveLogo, saveResume } from '../src/uploads.js';
 
 interface RawTech {
@@ -93,6 +94,7 @@ for (const p of rawProjects) {
     if (!technologyIds.includes(tech.id)) technologyIds.push(tech.id);
   }
   projects.push({
+    ...structuredClone(DEFAULT_PROJECT_DETAILS[projectSlug(p.name)] ?? EMPTY_DETAILS),
     id: randomUUID(),
     name: p.name,
     shortDesc: p.shortDesc,

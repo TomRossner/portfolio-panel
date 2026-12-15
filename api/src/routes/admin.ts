@@ -1,7 +1,18 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { ContentStore } from '../store.js';
 import { aboutSchema, orderSchema, projectSchema, technologyCreateSchema, technologyUpdateSchema } from '../schemas.js';
-import { deleteLogo, logoUpload, resumeUpload, saveLogo, saveResume, UploadError } from '../uploads.js';
+import {
+  deleteLogo,
+  deleteMedia,
+  logoUpload,
+  mediaUpload,
+  resumeUpload,
+  saveLogo,
+  saveMedia,
+  saveResume,
+  sweepUnusedMedia,
+  UploadError,
+} from '../uploads.js';
 
 type Handler = (req: Request, res: Response) => Promise<void>;
 /** Express 4 doesn't forward rejected promises to the error handler; this does. */
@@ -9,6 +20,12 @@ const h = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => 
 
 export function adminRouter(store: ContentStore): Router {
   const r = Router();
+
+  /** Deletes uploaded files a project dropped, unless another project still uses them. */
+  const releaseMedia = async (paths: string[]) => {
+    const used = store.referencedMedia();
+    await Promise.all(paths.filter((p) => !used.has(p)).map((p) => deleteMedia(store.mediaDir, p)));
+  };
   r.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
@@ -38,15 +55,32 @@ export function adminRouter(store: ContentStore): Router {
   r.put(
     '/projects/:id',
     h(async (req, res) => {
-      res.json(await store.updateProject(req.params.id, projectSchema.parse(req.body)));
+      const { project, droppedMedia } = await store.updateProject(req.params.id, projectSchema.parse(req.body));
+      await releaseMedia(droppedMedia);
+      res.json(project);
     }),
   );
 
   r.delete(
     '/projects/:id',
     h(async (req, res) => {
-      await store.deleteProject(req.params.id);
+      const { droppedMedia } = await store.deleteProject(req.params.id);
+      await releaseMedia(droppedMedia);
       res.status(204).end();
+    }),
+  );
+
+  // Cover image or demo video for a project. Returns its URL, which the project form then saves.
+  r.post(
+    '/media',
+    mediaUpload.single('file'),
+    h(async (req, res) => {
+      if (!req.file) throw new UploadError('A file is required');
+      const name = typeof req.body?.name === 'string' && req.body.name.trim() ? req.body.name : 'project';
+      const url = await saveMedia(store.mediaDir, name, req.file.buffer);
+      // Housekeeping: drop uploads from project forms that were cancelled a day or more ago.
+      await sweepUnusedMedia(store.mediaDir, store.referencedMedia()).catch((err) => console.error('media sweep failed', err));
+      res.status(201).json({ url });
     }),
   );
 

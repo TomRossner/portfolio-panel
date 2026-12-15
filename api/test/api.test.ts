@@ -123,6 +123,157 @@ describe('projects', () => {
     expect(bad.status).toBe(400);
     const unknownTech = await request(app).post('/api/admin/projects').set('Cookie', cookie).send(projectBody(['nope']));
     expect(unknownTech.status).toBe(404);
+
+    for (const cover of ['//evil.example/x.jpg', '/uploads/../content.json', 'javascript:alert(1)', 'x.jpg']) {
+      const res = await request(app).post('/api/admin/projects').set('Cookie', cookie).send({ ...projectBody(), cover });
+      expect(res.status, cover).toBe(400);
+    }
+    const emptyFeature = await request(app)
+      .post('/api/admin/projects')
+      .set('Cookie', cookie)
+      .send({ ...projectBody(), features: [{ title: 'Empty', items: [] }] });
+    expect(emptyFeature.status).toBe(400);
+    const blankHighlight = await request(app)
+      .post('/api/admin/projects')
+      .set('Cookie', cookie)
+      .send({ ...projectBody(), highlights: ['ok', '  '] });
+    expect(blankHighlight.status).toBe(400);
+  });
+
+  it('saves project page details and serves them publicly', async () => {
+    const created = await request(app)
+      .post('/api/admin/projects')
+      .set('Cookie', cookie)
+      .send({
+        ...projectBody(),
+        overview: 'First paragraph.\r\n\r\n\r\nSecond paragraph.',
+        platform: 'Windows',
+        type: 'Desktop app',
+        highlights: ['  Instant   playback '],
+        features: [{ title: 'Streaming', items: ['Magnet links', 'Chromecast'] }],
+        cover: '/projects/strimz/cover.jpg',
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.overview).toBe('First paragraph.\n\nSecond paragraph.');
+    expect(created.body.highlights).toEqual(['Instant playback']);
+    expect(created.body.video).toBe('');
+
+    const [pub] = (await request(app).get('/api/public/projects')).body;
+    expect(pub).toMatchObject({
+      overview: ['First paragraph.', 'Second paragraph.'],
+      platform: 'Windows',
+      type: 'Desktop app',
+      highlights: ['Instant playback'],
+      features: [{ title: 'Streaming', items: ['Magnet links', 'Chromecast'] }],
+      cover: '/projects/strimz/cover.jpg',
+    });
+    expect('video' in pub).toBe(false);
+
+    // A project without details gets empty ones.
+    await request(app).post('/api/admin/projects').set('Cookie', cookie).send({ ...projectBody(), name: 'Plain' }).expect(201);
+    const plain = (await request(app).get('/api/public/projects')).body[1];
+    expect(plain).toMatchObject({ overview: [], highlights: [], features: [] });
+    expect('cover' in plain).toBe(false);
+  });
+});
+
+describe('project media', () => {
+  const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64)]);
+  const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(2000)]);
+
+  const upload = (buf: Buffer, filename: string) =>
+    request(app).post('/api/admin/media').set('Cookie', cookie).field('name', 'Strimz').attach('file', buf, filename);
+  const exists = (url: string) =>
+    fs.access(path.join(store.mediaDir, path.basename(url))).then(
+      () => true,
+      () => false,
+    );
+
+  it('accepts images and videos, rejects anything else, and needs auth', async () => {
+    const img = await upload(JPG, 'cover.jpg');
+    expect(img.status).toBe(201);
+    expect(img.body.url).toMatch(/^\/uploads\/media\/strimz-[0-9a-f]{8}\.jpg$/);
+    const vid = await upload(MP4, 'demo.mp4');
+    expect(vid.body.url).toMatch(/\.mp4$/);
+
+    expect((await upload(Buffer.from('<html><script>alert(1)</script></html>'), 'x.jpg')).status).toBe(400);
+    expect((await upload(SVG, 'x.svg')).status).toBe(400);
+    expect((await request(app).post('/api/admin/media').attach('file', JPG, 'cover.jpg')).status).toBe(401);
+  });
+
+  it('serves media with a strict CSP and byte ranges', async () => {
+    const { url } = (await upload(MP4, 'demo.mp4')).body;
+    const full = await request(app).get(url);
+    expect(full.status).toBe(200);
+    expect(full.headers['content-type']).toBe('video/mp4');
+    expect(full.headers['content-security-policy']).toContain("default-src 'none'");
+    const part = await request(app).get(url).set('Range', 'bytes=0-99');
+    expect(part.status).toBe(206);
+    expect(part.headers['content-length']).toBe('100');
+  });
+
+  it('deletes uploads a project stops using, unless another project uses them', async () => {
+    const first = (await upload(JPG, 'a.jpg')).body.url;
+    const second = (await upload(JPG, 'b.jpg')).body.url;
+    const p = (await request(app).post('/api/admin/projects').set('Cookie', cookie).send({ ...projectBody(), cover: first })).body;
+    await request(app)
+      .post('/api/admin/projects')
+      .set('Cookie', cookie)
+      .send({ ...projectBody(), name: 'Other', cover: second })
+      .expect(201);
+
+    // Switch to the image the other project also uses: the old one goes, the shared one stays.
+    await request(app).put(`/api/admin/projects/${p.id}`).set('Cookie', cookie).send({ ...projectBody(), cover: second }).expect(200);
+    expect(await exists(first)).toBe(false);
+    await request(app).delete(`/api/admin/projects/${p.id}`).set('Cookie', cookie).expect(204);
+    expect(await exists(second)).toBe(true);
+  });
+
+  it('sweeps old uploads no project uses', async () => {
+    const used = (await upload(JPG, 'a.jpg')).body.url;
+    const orphan = (await upload(JPG, 'b.jpg')).body.url;
+    const fresh = (await upload(JPG, 'c.jpg')).body.url;
+    await request(app).post('/api/admin/projects').set('Cookie', cookie).send({ ...projectBody(), cover: used }).expect(201);
+    const old = new Date(Date.now() - 2 * 24 * 3600_000);
+    for (const u of [used, orphan]) await fs.utimes(path.join(store.mediaDir, path.basename(u)), old, old);
+
+    await upload(JPG, 'd.jpg'); // triggers the sweep
+    expect(await exists(used)).toBe(true);
+    expect(await exists(orphan)).toBe(false);
+    expect(await exists(fresh)).toBe(true);
+  });
+});
+
+describe('content written before project details existed', () => {
+  it('prefills known projects with the portfolio defaults, once', async () => {
+    const base = { shortDesc: 's', description: 'd', repoLink: 'https://github.com/x/y', technologyIds: [] };
+    await fs.writeFile(
+      store.file,
+      JSON.stringify({
+        version: 1,
+        projects: [
+          { ...base, id: 'a', name: 'KtivApp', order: 0 },
+          { ...base, id: 'b', name: 'Something New', order: 1 },
+        ],
+        technologies: [],
+        resume: null,
+      }),
+    );
+    const reloaded = new ContentStore(dir);
+    await reloaded.init();
+    const [ktiv, other] = reloaded.listProjects();
+    expect(ktiv.name).toBe('KtivApp');
+    expect(ktiv.description).toBe('d'); // existing fields are kept
+    expect(ktiv.highlights.length).toBeGreaterThan(0);
+    expect(ktiv.features.length).toBeGreaterThan(0);
+    expect(ktiv.cover).toBe('/projects/ktivapp/cover.jpg');
+    expect(other).toMatchObject({ overview: '', highlights: [], features: [], cover: '', video: '' });
+
+    // Emptied in the dashboard: stays empty after a restart.
+    await reloaded.updateProject('a', { ...base, name: 'KtivApp', overview: '', platform: '', type: '', highlights: [], features: [], cover: '', video: '' });
+    const again = new ContentStore(dir);
+    await again.init();
+    expect(again.listProjects()[0].highlights).toEqual([]);
   });
 });
 

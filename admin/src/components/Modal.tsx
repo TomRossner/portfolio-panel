@@ -21,13 +21,14 @@ export default function Modal({ title, onClose, children, footer, wide }: ModalP
     };
   }, [onClose]);
 
+  // items-start + my-auto rather than items-center: a dialog taller than the window can still be scrolled to its top.
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm sm:items-center" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`card w-full bg-zinc-900 shadow-2xl ${wide ? 'max-w-4xl' : 'max-w-md'}`}
+        className={`card my-auto w-full bg-zinc-900 shadow-2xl ${wide ? 'max-w-4xl' : 'max-w-md'}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">

@@ -56,6 +56,62 @@ export async function deleteLogo(logosDir: string, publicPath: string): Promise<
   await fs.rm(path.join(logosDir, filename), { force: true });
 }
 
+// ---------- project media (cover images, demo videos) ----------
+
+export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
+
+export const mediaUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: VIDEO_MAX_BYTES, files: 1 } });
+
+type MediaExt = 'jpg' | 'png' | 'webp' | 'mp4' | 'webm';
+
+/** Identify project media by its bytes. */
+export function detectMediaType(buf: Buffer): { ext: MediaExt; kind: 'image' | 'video' } | null {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { ext: 'jpg', kind: 'image' };
+  const logo = detectLogoType(buf);
+  if (logo === 'png' || logo === 'webp') return { ext: logo, kind: 'image' };
+  if (buf.length >= 12 && buf.toString('ascii', 4, 8) === 'ftyp') return { ext: 'mp4', kind: 'video' };
+  if (buf.length >= 4 && buf.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return { ext: 'webm', kind: 'video' };
+  return null;
+}
+
+/** Saves a cover image or demo video into mediaDir and returns its public URL path. */
+export async function saveMedia(mediaDir: string, baseName: string, buf: Buffer): Promise<string> {
+  const type = detectMediaType(buf);
+  if (!type) throw new UploadError('Upload a JPG, PNG or WebP image, or an MP4 or WebM video');
+  if (type.kind === 'image' && buf.length > IMAGE_MAX_BYTES) throw new UploadError('Images must be at most 5 MB');
+  const filename = `${slugify(baseName)}-${randomBytes(4).toString('hex')}.${type.ext}`;
+  await fs.writeFile(path.join(mediaDir, filename), buf);
+  return `/uploads/media/${filename}`;
+}
+
+/** Deletes a file previously returned by saveMedia. Ignores anything else. */
+export async function deleteMedia(mediaDir: string, publicPath: string): Promise<void> {
+  const prefix = '/uploads/media/';
+  if (!publicPath.startsWith(prefix)) return;
+  const filename = path.basename(publicPath);
+  if (filename !== publicPath.slice(prefix.length)) return;
+  await fs.rm(path.join(mediaDir, filename), { force: true });
+}
+
+/**
+ * Deletes media files no project uses that are older than `minAgeMs`: files uploaded
+ * in the dashboard whose project form was then cancelled. The age check spares uploads
+ * whose form is still open.
+ */
+export async function sweepUnusedMedia(mediaDir: string, used: Set<string>, minAgeMs = 24 * 3600_000): Promise<number> {
+  let removed = 0;
+  for (const name of await fs.readdir(mediaDir)) {
+    if (used.has(`/uploads/media/${name}`)) continue;
+    const file = path.join(mediaDir, name);
+    const { mtimeMs } = await fs.stat(file);
+    if (Date.now() - mtimeMs < minAgeMs) continue;
+    await fs.rm(file, { force: true });
+    removed++;
+  }
+  return removed;
+}
+
 export const RESUME_FILE = 'resume.pdf';
 export const RESUME_PREV_FILE = 'resume.prev.pdf';
 

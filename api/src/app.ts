@@ -51,6 +51,20 @@ export function createApp(config: Config, store: ContentStore) {
     }),
   );
 
+  // Project covers and demo videos (byte ranges are supported, so videos can seek).
+  app.use(
+    '/uploads/media',
+    express.static(store.mediaDir, {
+      immutable: true,
+      maxAge: '365d',
+      index: false,
+      setHeaders(res) {
+        res.set('Content-Security-Policy', "default-src 'none'; sandbox");
+        res.set('X-Content-Type-Options', 'nosniff');
+      },
+    }),
+  );
+
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' });
   });

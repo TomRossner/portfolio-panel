@@ -128,7 +128,7 @@ come from the API.
 
 | Task | Where |
 |------|-------|
-| Add / edit / delete / reorder projects | Dashboard → Projects |
+| Add / edit / delete / reorder projects, incl. their page: overview, highlights, feature lists, cover image, demo video | Dashboard → Projects |
 | Add / edit / delete / reorder technologies, hide one from About | Dashboard → Technologies |
 | Replace the resume (preview before publishing) | Dashboard → Resume |
 
@@ -137,6 +137,15 @@ come from the API.
 `cp backups/content-<date>.json content.json && pm2 restart portfolio-content-api`.
 
 **Change password:** `npm run hash-password:prod -- "new-password"`, update `.env`, `pm2 restart portfolio-content-api`.
+
+**Project media:** covers and demo videos uploaded in the dashboard are stored in `uploads/media/` in the data folder
+and served at `/uploads/media/…`. A file is deleted when no project uses it any more (uploads from a cancelled form
+after a day). Paths like `/projects/strimz/cover.jpg` point at files shipped with the portfolio site itself.
+
+**Updating to the project-page fields (Dec 2026):** the first start of the new API adds the new fields to your
+existing projects, prefilled with what the portfolio used to hardcode (matched by name). Also raise the upload limit
+for videos in `/etc/nginx/sites-available/admin.tomrossner.dev` to `client_max_body_size 55m;` and reload nginx.
+Deploy the API and the dashboard together: an older dashboard would save projects without these fields.
 
 **Updating the panel code later:** copy the new code, then `npm ci && npm run build` in `api/` and/or `admin/`,
 then `pm2 restart portfolio-content-api`. Your data folder is never touched.

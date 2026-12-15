@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { DEFAULT_PROJECT_DETAILS } from './default-project-details.js';
 
 export interface Technology {
   id: string;
@@ -11,7 +12,29 @@ export interface Technology {
   order: number;
 }
 
-export interface Project {
+export interface FeatureGroup {
+  title: string;
+  items: string[];
+}
+
+/** What the portfolio's project page shows beyond the card. Empty string = not set. */
+export interface ProjectDetails {
+  /** Longer text for the project page; paragraphs separated by a blank line. Empty: the site uses `description`. */
+  overview: string;
+  /** e.g. "Windows · macOS · Linux" */
+  platform: string;
+  /** e.g. "Desktop app" or "Web app" */
+  type: string;
+  /** Short selling points shown on the card. */
+  highlights: string[];
+  features: FeatureGroup[];
+  /** Image URL path: an upload (/uploads/media/...) or a file of the site itself (/projects/...). */
+  cover: string;
+  /** Muted demo video; same kinds of paths as `cover`. */
+  video: string;
+}
+
+export interface Project extends ProjectDetails {
   id: string;
   name: string;
   shortDesc: string;
@@ -70,6 +93,30 @@ export class NotFoundError extends Error {
   }
 }
 
+export const EMPTY_DETAILS: ProjectDetails = {
+  overview: '',
+  platform: '',
+  type: '',
+  highlights: [],
+  features: [],
+  cover: '',
+  video: '',
+};
+
+/** Same rule as the portfolio's URL slugs: "KtivApp" -> "ktivapp". */
+export const projectSlug = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+export const MEDIA_PREFIX = '/uploads/media/';
+
+/** The uploaded media files a project points to. */
+const mediaOf = (p: Pick<ProjectDetails, 'cover' | 'video'>) =>
+  [p.cover, p.video].filter((u) => typeof u === 'string' && u.startsWith(MEDIA_PREFIX));
+
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
 
 /**
@@ -83,6 +130,7 @@ export class ContentStore {
   readonly backupDir: string;
   readonly uploadsDir: string;
   readonly logosDir: string;
+  readonly mediaDir: string;
   private data: Content = structuredClone(EMPTY);
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -91,6 +139,7 @@ export class ContentStore {
     this.backupDir = path.join(dataDir, 'backups');
     this.uploadsDir = path.join(dataDir, 'uploads');
     this.logosDir = path.join(this.uploadsDir, 'logos');
+    this.mediaDir = path.join(this.uploadsDir, 'media');
   }
 
   async init(): Promise<void> {
@@ -104,6 +153,29 @@ export class ContentStore {
       this.data = structuredClone(EMPTY);
       await this.persist();
     }
+    await fs.mkdir(this.mediaDir, { recursive: true });
+    if (this.addMissingDetails()) await this.persist();
+  }
+
+  /**
+   * Projects saved before the project-page fields existed get them now, prefilled with the
+   * content the portfolio used to hardcode (matched by slug). Effectively runs once: afterwards
+   * every project has `highlights`, even when the dashboard empties it.
+   */
+  private addMissingDetails(): boolean {
+    let changed = false;
+    this.data.projects = this.data.projects.map((p) => {
+      if (Array.isArray((p as Partial<Project>).highlights)) return p;
+      changed = true;
+      const defaults = DEFAULT_PROJECT_DETAILS[projectSlug(p.name)] ?? EMPTY_DETAILS;
+      return { ...structuredClone(defaults), ...p };
+    });
+    return changed;
+  }
+
+  /** Uploaded media paths that some project uses. */
+  referencedMedia(): Set<string> {
+    return new Set(this.data.projects.flatMap(mediaOf));
   }
 
   // ---------- reads ----------
@@ -191,7 +263,8 @@ export class ContentStore {
     });
   }
 
-  updateProject(id: string, input: ProjectInput): Promise<Project> {
+  /** Also resolves with the uploaded media the project stopped using (to delete when nothing else uses it). */
+  updateProject(id: string, input: ProjectInput): Promise<{ project: Project; droppedMedia: string[] }> {
     return this.mutate((d) => {
       const idx = d.projects.findIndex((p) => p.id === id);
       if (idx === -1) throw new NotFoundError('Project');
@@ -202,16 +275,20 @@ export class ContentStore {
         id,
         order: d.projects[idx].order,
       };
+      const kept = mediaOf(updated);
+      const droppedMedia = mediaOf(d.projects[idx]).filter((u) => !kept.includes(u));
       d.projects[idx] = updated;
-      return updated;
+      return { project: updated, droppedMedia };
     });
   }
 
-  deleteProject(id: string): Promise<void> {
+  /** Resolves with the uploaded media the deleted project used. */
+  deleteProject(id: string): Promise<{ droppedMedia: string[] }> {
     return this.mutate((d) => {
-      const before = d.projects.length;
+      const project = d.projects.find((p) => p.id === id);
+      if (!project) throw new NotFoundError('Project');
       d.projects = d.projects.filter((p) => p.id !== id);
-      if (d.projects.length === before) throw new NotFoundError('Project');
+      return { droppedMedia: mediaOf(project) };
     });
   }
 

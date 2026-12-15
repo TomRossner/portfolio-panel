@@ -7,15 +7,31 @@ export interface Technology {
   projectCount: number;
 }
 
+export interface FeatureGroup {
+  title: string;
+  items: string[];
+}
+
 export interface Project {
   id: string;
   name: string;
+  /** Shown as the tagline under the name. */
   shortDesc: string;
+  /** Card summary; also the project page overview when `overview` is empty. */
   description: string;
   repoLink: string;
   webPage?: string;
   technologyIds: string[];
   order: number;
+  /** Project page text; paragraphs separated by a blank line. */
+  overview: string;
+  platform: string;
+  type: string;
+  highlights: string[];
+  features: FeatureGroup[];
+  /** '' when not set. */
+  cover: string;
+  video: string;
 }
 
 export type ProjectInput = Omit<Project, 'id' | 'order'>;
@@ -79,6 +95,13 @@ export const api = {
   updateProject: (id: string, p: ProjectInput) => request<Project>('PUT', `/api/admin/projects/${id}`, p),
   deleteProject: (id: string) => request<void>('DELETE', `/api/admin/projects/${id}`),
   reorderProjects: (ids: string[]) => request<Project[]>('PUT', '/api/admin/projects/order', { ids }),
+  /** Uploads a cover image or demo video; the returned URL is saved with the project. */
+  uploadMedia: (file: File, projectName: string) => {
+    const fd = new FormData();
+    fd.append('name', projectName);
+    fd.append('file', file);
+    return request<{ url: string }>('POST', '/api/admin/media', fd);
+  },
 
   technologies: () => request<Technology[]>('GET', '/api/admin/technologies'),
   createTechnology: (fd: FormData) => request<Technology>('POST', '/api/admin/technologies', fd),

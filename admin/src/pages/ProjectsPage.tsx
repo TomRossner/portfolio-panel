@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Code2, Globe, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Code2, Globe, ImageOff, ListChecks, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { api, errorMessage, type Project, type Technology } from '../api';
 import { useProjects, useReorderProjects, useTechnologies } from '../hooks';
 import { PageHeader, SITE_URL } from '../components/Layout';
@@ -10,6 +10,7 @@ import { ConfirmDialog } from '../components/Modal';
 import { SortableList } from '../components/Sortable';
 import Spinner from '../components/Spinner';
 import ProjectForm from './ProjectForm';
+import { mediaSrc } from '../media';
 
 export default function ProjectsPage() {
   const qc = useQueryClient();
@@ -105,10 +106,34 @@ function ProjectRow({
   return (
     <div className="card flex items-start gap-3 bg-zinc-900 p-4">
       <div className="pt-0.5">{handle}</div>
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={`Edit ${project.name}`}
+        className="relative hidden aspect-video w-36 shrink-0 cursor-pointer overflow-hidden rounded-md bg-zinc-800 sm:block"
+      >
+        {project.cover ? (
+          <img src={mediaSrc(project.cover)} alt="" className="size-full object-cover object-top" />
+        ) : (
+          <span className="flex size-full flex-col items-center justify-center gap-1 text-[10px] text-zinc-500">
+            <ImageOff className="size-4" /> No cover
+          </span>
+        )}
+        {project.video && (
+          <span className="absolute right-1 bottom-1 inline-flex items-center gap-0.5 rounded bg-black/70 px-1 py-0.5 text-[10px] text-white">
+            <Play className="size-2.5" /> Demo
+          </span>
+        )}
+      </button>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-3">
           <h2 className="text-lg font-bold">{project.name}</h2>
           <span className="text-sm text-zinc-400">{project.shortDesc}</span>
+          {[project.type, project.platform].filter(Boolean).map((label) => (
+            <span key={label} className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
+              {label}
+            </span>
+          ))}
         </div>
         <p className="mt-1 line-clamp-2 text-sm text-zinc-300">{project.description}</p>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
@@ -124,6 +149,10 @@ function ProjectRow({
               <Globe className="size-3.5" /> No live link
             </span>
           )}
+          <span className={`inline-flex items-center gap-1 ${project.features.length ? 'text-zinc-400' : 'text-zinc-600'}`}>
+            <ListChecks className="size-3.5" />
+            {project.features.length ? `${project.features.reduce((n, f) => n + f.items.length, 0)} features` : 'No feature list'}
+          </span>
           <div className="flex flex-wrap gap-1.5">
             {techs.map((t) => (
               <img key={t.id} src={t.logo} alt={t.name} title={t.name} className="size-6 rounded bg-zinc-100 object-contain p-0.5" />
