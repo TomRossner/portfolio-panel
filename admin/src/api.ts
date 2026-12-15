@@ -26,6 +26,11 @@ export interface ResumeInfo {
   size: number;
 }
 
+export interface AboutInfo {
+  text: string;
+  updatedAt: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -88,6 +93,9 @@ export const api = {
     fd.append('resume', file);
     return request<ResumeInfo>('PUT', '/api/admin/resume', fd);
   },
+
+  about: () => request<AboutInfo>('GET', '/api/admin/about'),
+  updateAbout: (text: string) => request<AboutInfo>('PUT', '/api/admin/about', { text }),
 };
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong');

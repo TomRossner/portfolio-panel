@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, UNAUTHORIZED_EVENT } from './api';
 import Layout from './components/Layout';
 import Spinner from './components/Spinner';
+import AboutPage from './pages/AboutPage';
 import LoginPage from './pages/LoginPage';
 import ProjectsPage from './pages/ProjectsPage';
 import TechnologiesPage from './pages/TechnologiesPage';
@@ -48,6 +49,7 @@ export default function App() {
         <Route index element={<Navigate to="/projects" replace />} />
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/technologies" element={<TechnologiesPage />} />
+        <Route path="/about" element={<AboutPage />} />
         <Route
           path="/resume"
           element={

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import type { Express } from 'express';
-import { ContentStore } from '../src/store.js';
+import { ContentStore, DEFAULT_ABOUT_TEXT } from '../src/store.js';
 import { createApp } from '../src/app.js';
 import type { Config } from '../src/config.js';
 
@@ -192,6 +192,36 @@ describe('resume', () => {
     expect(dl.headers['content-disposition']).toContain('attachment');
     const inline = await request(app).get('/api/resume?inline=1');
     expect(inline.headers['content-disposition']).toContain('inline');
+  });
+});
+
+describe('about', () => {
+  it('serves the default text until edited, then the saved text', async () => {
+    const initial = await request(app).get('/api/public/about');
+    expect(initial.status).toBe(200);
+    expect(initial.body.text).toBe(DEFAULT_ABOUT_TEXT);
+    expect((await request(app).get('/api/admin/about').set('Cookie', cookie)).body.updatedAt).toBeNull();
+
+    const saved = await request(app)
+      .put('/api/admin/about')
+      .set('Cookie', cookie)
+      .send({ text: '  First **bold**.\r\n\r\n\r\n\nSecond.  ' });
+    expect(saved.status).toBe(200);
+    expect(saved.body.text).toBe('First **bold**.\n\nSecond.');
+    expect(saved.body.updatedAt).toEqual(expect.any(String));
+    expect((await request(app).get('/api/public/about')).body).toEqual({ text: 'First **bold**.\n\nSecond.' });
+  });
+
+  it('requires auth and rejects empty text', async () => {
+    expect((await request(app).put('/api/admin/about').send({ text: 'x' })).status).toBe(401);
+    expect((await request(app).put('/api/admin/about').set('Cookie', cookie).send({ text: '  \n ' })).status).toBe(400);
+  });
+
+  it('fills in the default for content files written before About existed', async () => {
+    await fs.writeFile(store.file, JSON.stringify({ version: 1, projects: [], technologies: [], resume: null }));
+    const reloaded = new ContentStore(dir);
+    await reloaded.init();
+    expect(reloaded.getAbout().text).toBe(DEFAULT_ABOUT_TEXT);
   });
 });
 

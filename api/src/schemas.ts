@@ -35,4 +35,12 @@ export const technologyUpdateSchema = z.object({
   showOnAbout: boolField.optional(),
 });
 
+export const aboutSchema = z.object({
+  text: z
+    .string()
+    // Normalize line endings and collapse runs of blank lines so paragraphs split cleanly.
+    .transform((t) => t.replace(/\r\n?/g, '\n').replace(/\n\s*\n\s*/g, '\n\n').trim())
+    .pipe(z.string().min(1, 'About text is required').max(5000, 'About text must be at most 5000 characters')),
+});
+
 export const loginSchema = z.object({ password: z.string().min(1).max(200) });

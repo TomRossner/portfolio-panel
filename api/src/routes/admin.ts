@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { ContentStore } from '../store.js';
-import { orderSchema, projectSchema, technologyCreateSchema, technologyUpdateSchema } from '../schemas.js';
+import { aboutSchema, orderSchema, projectSchema, technologyCreateSchema, technologyUpdateSchema } from '../schemas.js';
 import { deleteLogo, logoUpload, resumeUpload, saveLogo, saveResume, UploadError } from '../uploads.js';
 
 type Handler = (req: Request, res: Response) => Promise<void>;
@@ -132,6 +132,18 @@ export function adminRouter(store: ContentStore): Router {
         size: req.file.size,
       });
       res.json(info);
+    }),
+  );
+
+  // ---------- about ----------
+  r.get('/about', (_req, res) => {
+    res.json(store.getAbout());
+  });
+
+  r.put(
+    '/about',
+    h(async (req, res) => {
+      res.json(await store.setAbout(aboutSchema.parse(req.body).text));
     }),
   );
 

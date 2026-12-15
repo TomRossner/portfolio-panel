@@ -28,17 +28,40 @@ export interface ResumeInfo {
   size: number;
 }
 
+export interface AboutInfo {
+  /** Paragraphs separated by a blank line; **double asterisks** mark bold text. */
+  text: string;
+  /** null until edited from the dashboard (the default text is served until then). */
+  updatedAt: string | null;
+}
+
 export interface Content {
   version: 1;
   projects: Project[];
   technologies: Technology[];
   resume: ResumeInfo | null;
+  about: AboutInfo;
 }
 
 export type ProjectInput = Omit<Project, 'id' | 'order'>;
 export type TechnologyInput = Omit<Technology, 'id' | 'order'>;
 
-const EMPTY: Content = { version: 1, projects: [], technologies: [], resume: null };
+/** The About text the site shipped with before it became editable. */
+export const DEFAULT_ABOUT_TEXT = [
+  "Hello, I'm Tom Rossner, a Full Stack developer with a passion for creating robust and innovative web applications. Proficient in technologies such as **React & Redux, Node.js, MongoDB, and Express**, I specialize in developing dynamic and user-friendly solutions.",
+  'With my strong attention to detail and focus on writing clean and maintainable code, I ensure that every aspect of the development process is thoroughly considered, resulting in seamless and efficient applications.',
+  'Being a problem solver by nature, I enjoy tackling complex challenges and finding creative solutions.',
+  'In my professional journey, I have successfully completed projects that demanded a diverse range of technical expertise, providing me with a well-rounded skill set. This allows me to contribute effectively to all stages of development.',
+  "I'm excited to collaborate with forward-thinking individuals and organizations to bring their ideas to life. Feel free to explore my portfolio and get in touch with me to discuss potential opportunities. Let's create something exceptional together!",
+].join('\n\n');
+
+const EMPTY: Content = {
+  version: 1,
+  projects: [],
+  technologies: [],
+  resume: null,
+  about: { text: DEFAULT_ABOUT_TEXT, updatedAt: null },
+};
 const MAX_BACKUPS = 10;
 
 export class NotFoundError extends Error {
@@ -104,6 +127,10 @@ export class ContentStore {
 
   getResume(): ResumeInfo | null {
     return structuredClone(this.data.resume);
+  }
+
+  getAbout(): AboutInfo {
+    return structuredClone(this.data.about);
   }
 
   // ---------- writes ----------
@@ -245,8 +272,15 @@ export class ContentStore {
     });
   }
 
-  /** Replace everything (used by the seed script). */
-  replaceAll(content: Content): Promise<void> {
+  setAbout(text: string): Promise<AboutInfo> {
+    return this.mutate((d) => {
+      d.about = { text, updatedAt: new Date().toISOString() };
+      return d.about;
+    });
+  }
+
+  /** Replace everything (used by the seed script). An omitted `about` keeps its current value. */
+  replaceAll(content: Omit<Content, 'about'> & Partial<Pick<Content, 'about'>>): Promise<void> {
     return this.mutate((d) => {
       Object.assign(d, content);
     });

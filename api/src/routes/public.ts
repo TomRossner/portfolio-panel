@@ -39,6 +39,10 @@ export function publicRouter(store: ContentStore): Router {
     );
   });
 
+  r.get('/about', (_req, res) => {
+    res.json({ text: store.getAbout().text });
+  });
+
   return r;
 }
 

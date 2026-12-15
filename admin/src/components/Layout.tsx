@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, FileText, FolderKanban, Layers, LogOut } from 'lucide-react';
+import { ExternalLink, FileText, FolderKanban, Layers, LogOut, UserRound } from 'lucide-react';
 import { api } from '../api';
 
 const NAV = [
   { to: '/projects', label: 'Projects', icon: FolderKanban },
   { to: '/technologies', label: 'Technologies', icon: Layers },
+  { to: '/about', label: 'About me', icon: UserRound },
   { to: '/resume', label: 'Resume', icon: FileText },
 ];
 
